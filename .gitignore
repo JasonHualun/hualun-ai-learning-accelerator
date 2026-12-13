@@ -1,0 +1,8 @@
+# 本地归档与缓存，不进公开仓库
+.archive/
+__pycache__/
+*.pyc
+
+# 本地私有配置（群 ID、个人路径、偏好等），只留本地
+config.local.*
+*.local.md

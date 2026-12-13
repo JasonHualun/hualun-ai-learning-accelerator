@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}} · 练习</title>
+<!--
+  通用练习页模板。生成练习时替换占位符：
+  {{TITLE}}    练习标题，如「<课程名> · 第 X 章」
+  {{SUBTITLE}} 一句话说明，如「共 N 道题，每题第一次作答计分」
+  {{PID}}      练习编号，与文件名一致，答题码靠它对回原题
+  {{QUESTIONS_JSON}} 题目数组 JSON，每题：{"tag":"题型标签","scene":"情境（可空）","q":"题干",
+                     "options":["选项A","选项B",...],"answer":0,"explain":"解析"}
+                     answer 为正确选项下标（0 起）。题量由数组长度决定，任意题数均可。
+-->
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--text:#1a1a1a;--sub:#666;--line:#e5e5e0;--ok:#1a7f37;--bad:#c0392b;--accent:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#161616;--card:#222;--text:#eee;--sub:#aaa;--line:#333;--ok:#3fb950;--bad:#f85149;--accent:#58a6ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:24px 16px 120px}
+.tag{display:inline-block;font-size:12px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+h1{font-size:24px;margin:10px 0 6px}
+header p{color:var(--sub);margin:0 0 18px}
+.progress{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.progress .bar{flex:1;height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+.progress .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.progress small{color:var(--sub)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.scene{color:var(--sub);margin:10px 0 4px}
+.q{font-weight:600;margin:8px 0 12px}
+.opt{display:block;width:100%;text-align:left;margin:8px 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);font:inherit;cursor:pointer}
+.opt:disabled{cursor:default;opacity:.85}
+.opt.ok{border-color:var(--ok);color:var(--ok)}
+.opt.bad{border-color:var(--bad);color:var(--bad)}
+.fb{display:none;margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.fb.show{display:block}
+.fb.ok{border-left:4px solid var(--ok)}
+.fb.bad{border-left:4px solid var(--bad)}
+.code{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line)}
+.code .in{max-width:720px;margin:0 auto;padding:12px 16px;display:flex;gap:12px;align-items:center}
+.code output{flex:1;font:13px/1.4 ui-monospace,Menlo,monospace;color:var(--sub);word-break:break-all}
+.btn{padding:10px 18px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;cursor:pointer}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.note{font-size:13px;color:var(--sub);margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="tag">跨章综合练习</span>
+    <h1>{{TITLE}}</h1>
+    <p>{{SUBTITLE}}</p>
+  </header>
+  <div class="progress"><div class="bar"><i id="pBar"></i></div><small id="pTxt"></small></div>
+  <main id="qs"></main>
+  <p class="note">每题第一次作答计分。全部答完后，点底部按钮复制答题码，粘贴回学习会话即可判分。</p>
+</div>
+<div class="code"><div class="in"><output id="code">做题中…</output><button class="btn" id="copy" disabled>复制答题码</button></div></div>
+<script>
+const PID = "{{PID}}";
+const QUESTIONS = {{QUESTIONS_JSON}};
+const total = QUESTIONS.length;
+const results = {};
+const t0 = Date.now();
+const $ = s => document.querySelector(s);
+
+function refresh() {
+  const n = Object.keys(results).length;
+  $("#pBar").style.width = (total ? n / total * 100 : 0) + "%";
+  $("#pTxt").textContent = `已完成 ${n} / ${total}`;
+  const parts = QUESTIONS.map((_, i) => `${i + 1}:${results[i] ?? "-"}`);
+  const mins = Math.max(1, Math.round((Date.now() - t0) / 60000));
+  $("#code").textContent = `练习 ${PID} ${parts.join(" ")} ${mins}分`;
+  $("#copy").disabled = n < total;
+}
+
+QUESTIONS.forEach((item, qi) => {
+  const sec = document.createElement("section");
+  sec.className = "card";
+  sec.innerHTML = `<span class="tag">${qi + 1} · ${item.tag || "选择题"}</span>` +
+    (item.scene ? `<div class="scene"></div>` : "") +
+    `<p class="q"></p><div class="opts"></div><div class="fb"></div>`;
+  if (item.scene) sec.querySelector(".scene").textContent = item.scene;
+  sec.querySelector(".q").textContent = item.q;
+  const opts = sec.querySelector(".opts");
+  item.options.forEach((text, oi) => {
+    const b = document.createElement("button");
+    b.className = "opt";
+    b.textContent = text;
+    b.onclick = () => {
+      const ok = oi === item.answer;
+      opts.querySelectorAll(".opt").forEach((x, xi) => {
+        x.disabled = true;
+        if (xi === item.answer) x.classList.add("ok");
+      });
+      if (!ok) b.classList.add("bad");
+      const fb = sec.querySelector(".fb");
+      fb.className = "fb show " + (ok ? "ok" : "bad");
+      fb.innerHTML = `<b>${ok ? "答对了" : "差一点"}</b> `;
+      fb.append(document.createTextNode(item.explain || ""));
+      results[qi] = "ABCD"[oi] + (ok ? "✓" : "✗");
+      refresh();
+    };
+    opts.appendChild(b);
+  });
+  $("#qs").appendChild(sec);
+});
+
+$("#copy").onclick = async () => {
+  if (Object.keys(results).length < total) return;
+  const s = $("#code").textContent;
+  try { await navigator.clipboard.writeText(s); }
+  catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = s; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (_) {}
+    ta.remove();
+  }
+  $("#copy").textContent = "已复制";
+  setTimeout(() => $("#copy").textContent = "复制答题码", 1500);
+};
+refresh();
+</script>
+</body>
+</html>
